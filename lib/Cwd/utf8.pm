@@ -96,61 +96,61 @@ our $UTF8_CHECK = Encode::FB_CROAK | Encode::LEAVE_SRC; # Die on encoding errors
 my $_UTF8 = Encode::find_encoding('UTF-8');
 
 sub import {
-    # Target package (i.e., the one loading this module)
-    my $target_package = caller;
+  # Target package (i.e., the one loading this module)
+  my $target_package = caller;
 
-    # If run on the dos/os2/windows platform, ignore overriding functions silently. These platforms
-    # do not have (proper) utf-8 file system suppport...
-    unless ($^O =~ /MSWin32|cygwin|dos|os2/) {
-        no strict qw(refs); ## no critic (TestingAndDebugging::ProhibitNoStrict)
-        no warnings qw(redefine);
+  # If run on the dos/os2/windows platform, ignore overriding functions silently. These platforms do
+  # not have (proper) utf-8 file system suppport...
+  unless ($^O =~ /MSWin32|cygwin|dos|os2/) {
+    no strict qw(refs); ## no critic (TestingAndDebugging::ProhibitNoStrict)
+    no warnings qw(redefine);
 
-        # Redefine each of the functions to their UTF-8 equivalent
-        for my $f (@{$original_package . '::EXPORT'}, @{$original_package . '::EXPORT_OK'}) {
-            # If we already have the _orig_function, we have redefined the function in an earlier
-            # load of this module, so we need not do it again
-            unless ($_orig_functions{$f}) {
-                $_orig_functions{$f} = \&{$original_package . '::' . $f};
-                *{$original_package . '::' . $f} = sub { return _utf8_cwd($f, @_); };
-            }
-        }
-        $^H{$current_package} = 1; # Set compiler hint that we should use the utf-8 version
+    # Redefine each of the functions to their UTF-8 equivalent
+    for my $f (@{ $original_package . '::EXPORT' }, @{ $original_package . '::EXPORT_OK' }) {
+      # If we already have the _orig_function, we have redefined the function in an earlier load of
+      # this module, so we need not do it again
+      unless ($_orig_functions{$f}) {
+        $_orig_functions{$f} = \&{ $original_package . '::' . $f };
+        *{ $original_package . '::' . $f } = sub { return _utf8_cwd($f, @_); };
+      }
     }
+    $^H{$current_package} = 1; # Set compiler hint that we should use the utf-8 version
+  }
 
-    # Determine symbols to export
-    shift; # First argument contains the package (that's us)
-    @_ = (':DEFAULT') if !@_; # If nothing provided, use default
-    @_ = map { $_ eq ':none' ? () : $_ } @_; # Replace :none tag with empty list
+  # Determine symbols to export
+  shift; # First argument contains the package (that's us)
+  @_ = (':DEFAULT') if !@_; # If nothing provided, use default
+  @_ = map { $_ eq ':none' ? () : $_ } @_; # Replace :none tag with empty list
 
-    # Use exporter to export
-    require Exporter;
-    Exporter::export_to_level($original_package, 1, $target_package, @_) if (@_);
+  # Use exporter to export
+  require Exporter;
+  Exporter::export_to_level($original_package, 1, $target_package, @_) if (@_);
 
-    return;
+  return;
 }
 
 sub unimport { ## no critic (Subroutines::ProhibitBuiltinHomonyms)
-    $^H{$current_package} = 0; # Set compiler hint that we should not use the utf-8 version
-    return;
+  $^H{$current_package} = 0; # Set compiler hint that we should not use the utf-8 version
+  return;
 }
 
 sub _utf8_cwd {
-    my $func = shift;
+  my $func = shift;
 
-    my $hints = (caller 1)[10]; # Use caller level 1 because of the added anonymous sub around call
-    if (! $hints->{$current_package}) {
-        # Use original function if we're not using Cwd::utf8 in calling package
-        return $_orig_functions{$func}->(@_);
+  my $hints = (caller 1)[10]; # Use caller level 1 because of the added anonymous sub around call
+  if (!$hints->{$current_package}) {
+    # Use original function if we're not using Cwd::utf8 in calling package
+    return $_orig_functions{$func}->(@_);
+  } else {
+    $UTF8_CHECK |= Encode::LEAVE_SRC if $UTF8_CHECK; # Enforce LEAVE_SRC
+    my @args = map { $_ ? $_UTF8->encode($_, $UTF8_CHECK) : $_ } @_;
+    if (wantarray) {
+      return map { $_ ? $_UTF8->decode($_, $UTF8_CHECK) : $_ } $_orig_functions{$func}->(@args);
     } else {
-        $UTF8_CHECK |= Encode::LEAVE_SRC if $UTF8_CHECK; # Enforce LEAVE_SRC
-        my @args = map { $_ ? $_UTF8->encode($_, $UTF8_CHECK) : $_ } @_;
-        if (wantarray) {
-            return map { $_ ? $_UTF8->decode($_, $UTF8_CHECK) : $_ } $_orig_functions{$func}->(@args);
-        } else {
-            my $r = $_orig_functions{$func}->(@args);
-            return $r ? $_UTF8->decode($r, $UTF8_CHECK) : $r;
-        }
+      my $r = $_orig_functions{$func}->(@args);
+      return $r ? $_UTF8->decode($r, $UTF8_CHECK) : $r;
     }
+  }
 }
 
 1;
