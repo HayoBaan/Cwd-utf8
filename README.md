@@ -6,7 +6,7 @@ Cwd::utf8 - Fully UTF-8 aware Cwd
 
 # VERSION
 
-version 0.014\_001
+version 0.015
 
 # SYNOPSIS
 
